@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Interactive Duck.ai chat for the popup terminal. Follow-ups continue the same
+# daemon conversation (context is preserved in the browser). Type a question and
+# press Enter; an empty line or Ctrl-D quits. A first question may be passed as
+# an argument (seeded from the rofi launcher).
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+clean() { sed -E 's#</?citation[^>]*>##g'; }              # drop Duck.ai citation tags
+render() { if command -v glow >/dev/null; then clean | glow -; else clean; fi; }
+
+ask() {
+    printf '\n\033[1;35m❯ %s\033[0m\n\n' "$1"
+    local a; a="$("$HERE/duckai" "$1" 2>&1)"
+    printf '%s\n' "$a" | render
+    printf '%s' "$a" | wl-copy 2>/dev/null || true
+}
+
+printf '\033[1;36m ▌Duck.ai\033[0m — follow-ups keep context · empty line or Ctrl-D to quit · `/new` to reset\n'
+[ "${1:-}" ] && ask "$*"
+while IFS= read -e -r -p $'\n\033[1;32mduck.ai ❯ \033[0m' line; do
+    [ -n "${line// }" ] || break
+    if [ "$line" = "/new" ]; then
+        "$HERE/duckai" --new >/dev/null 2>&1; printf '\033[2;37m— new conversation —\033[0m\n'; continue
+    fi
+    ask "$line"
+done
