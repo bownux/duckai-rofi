@@ -1,26 +1,39 @@
 #!/usr/bin/env bash
 # rofi prompt -> duckaid -> show the reply in a floating kitty (rendered with
 # glow if available) and copy it to the clipboard. Bind to a key in Hyprland.
-set -euo pipefail
+# Logs each step to /tmp/duckai-rofi.log for debugging.
+set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SOCK="${XDG_RUNTIME_DIR:-/tmp}/duckai.sock"
+LOG=/tmp/duckai-rofi.log
+log() { printf '%s %s\n' "$(date +%T)" "$*" >> "$LOG"; }
 
 [ -S "$SOCK" ] || { notify-send "Duck.ai" "Daemon not running — start duckaid-start"; exit 1; }
 
 prompt="$(: | rofi -dmenu -theme matugen -p "duck.ai" -lines 0 -mesg "Ask your paid Duck.ai")"
 [ -n "${prompt:-}" ] || exit 0
+log "prompt: ${prompt:0:80}"
 
 notify-send -t 3000 "Duck.ai" "Thinking…" 2>/dev/null || true
-if ! answer="$("$HERE/duckai" "$prompt" 2>&1)"; then
-    notify-send "Duck.ai" "$answer"; exit 1
-fi
+answer="$("$HERE/duckai" "$prompt" 2>&1)"; rc=$?
+log "duckai rc=$rc answer_len=${#answer}"
+if [ "$rc" -ne 0 ]; then notify-send "Duck.ai" "Error: ${answer:0:120}"; log "ERROR: $answer"; exit 1; fi
 
-printf '%s' "$answer" | wl-copy 2>/dev/null || true   # answer on the clipboard
+printf '%s' "$answer" | wl-copy 2>/dev/null || true
+
+# If the daemon's special workspace is showing, hide it so the popup lands on the
+# normal workspace you're looking at (otherwise new windows spawn onto the overlay).
+if hyprctl monitors -j 2>/dev/null | grep -q 'special:duckai'; then
+    hyprctl dispatch togglespecialworkspace duckai >/dev/null 2>&1 || true
+    log "hid special:duckai overlay"
+fi
 
 tmp="$(mktemp --suffix=.md /tmp/duckai-XXXXXX.md)"
 printf '# %s\n\n%s\n' "$prompt" "$answer" > "$tmp"
+KITTY=(kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer)
 if command -v glow >/dev/null; then
-    setsid kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer -e sh -c "glow -p '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+    setsid "${KITTY[@]}" -e sh -c "glow -p '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
 else
-    setsid kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer -e sh -c "${PAGER:-less} -R '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+    setsid "${KITTY[@]}" -e sh -c "${PAGER:-less} -R '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
 fi
+log "launched popup pid=$!"
