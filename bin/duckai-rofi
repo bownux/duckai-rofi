@@ -28,7 +28,8 @@ if hyprctl monitors -j 2>/dev/null | grep -q 'special:duckai'; then
     log "hid special:duckai overlay"
 fi
 
-tmp="$(mktemp --suffix=.md /tmp/duckai-XXXXXX.md)"
+tmp="$(mktemp --suffix=.md)"
+[ -n "$tmp" ] || { notify-send "Duck.ai" "mktemp failed"; exit 1; }
 printf '# %s\n\n%s\n' "$prompt" "$answer" > "$tmp"
 KITTY=(kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer)
 if command -v glow >/dev/null; then
