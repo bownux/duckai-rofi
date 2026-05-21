@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Restart the duckaid daemon — recovers from a dead browser page or stale socket.
+# Bound to Super+Alt+A. (Safe to pkill "duckaid.py" here: this script's own
+# argv is "duckaid-restart", which doesn't match that pattern.)
+set -uo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+pkill -f "duckaid.py" 2>/dev/null || true
+pkill -f "user-data-dir=$HOME/.local/share/duckai/profile" 2>/dev/null || true
+sleep 1
+rm -f "${XDG_RUNTIME_DIR:-/tmp}/duckai.sock"
+
+setsid "$HERE/duckaid-start" >/dev/null 2>&1 &
+notify-send "Duck.ai" "Daemon restarting…" 2>/dev/null || true
