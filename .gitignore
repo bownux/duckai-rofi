@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+# the browser profile holds your logged-in session — never commit it
+profile/

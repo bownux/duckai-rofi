@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# rofi prompt -> duckaid -> show the reply in a floating kitty (rendered with
+# glow if available) and copy it to the clipboard. Bind to a key in Hyprland.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+SOCK="${XDG_RUNTIME_DIR:-/tmp}/duckai.sock"
+
+[ -S "$SOCK" ] || { notify-send "Duck.ai" "Daemon not running — start duckaid-start"; exit 1; }
+
+prompt="$(: | rofi -dmenu -theme matugen -p "duck.ai" -lines 0 -mesg "Ask your paid Duck.ai")"
+[ -n "${prompt:-}" ] || exit 0
+
+notify-send -t 3000 "Duck.ai" "Thinking…" 2>/dev/null || true
+if ! answer="$("$HERE/duckai" "$prompt" 2>&1)"; then
+    notify-send "Duck.ai" "$answer"; exit 1
+fi
+
+printf '%s' "$answer" | wl-copy 2>/dev/null || true   # answer on the clipboard
+
+tmp="$(mktemp --suffix=.md /tmp/duckai-XXXXXX.md)"
+printf '# %s\n\n%s\n' "$prompt" "$answer" > "$tmp"
+if command -v glow >/dev/null; then
+    setsid kitty --class duckai-answer -e sh -c "glow -p '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+else
+    setsid kitty --class duckai-answer -e sh -c "${PAGER:-less} -R '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+fi

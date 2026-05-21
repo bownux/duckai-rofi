@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Launch the duckaid daemon using the project venv. Idempotent: exits if the
+# socket is already live. Meant for Hyprland `exec-once` (it needs the graphical
+# session, so it must run inside the compositor, like deckmaster).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"   # project root
+SOCK="${XDG_RUNTIME_DIR:-/tmp}/duckai.sock"
+
+if [ -S "$SOCK" ] && "$HERE/.venv/bin/python" - <<'PY' 2>/dev/null
+import socket,os,sys
+s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+s.connect(os.path.join(os.environ.get("XDG_RUNTIME_DIR","/tmp"),"duckai.sock"))
+PY
+then
+    echo "duckaid already running"; exit 0
+fi
+
+exec "$HERE/.venv/bin/python" -u "$HERE/duckaid.py"

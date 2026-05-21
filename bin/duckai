@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""duckai — CLI client for the duckaid daemon. Sends a prompt over the Unix
+socket and prints the reply. Usage:
+    duckai how do I list files in zsh
+    echo "explain this" | duckai
+    duckai --new        # start a fresh conversation
+"""
+import socket, json, sys, os
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "duckai.sock")
+
+
+def call(req, timeout=180):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect(SOCK)
+    except (FileNotFoundError, ConnectionRefusedError):
+        sys.exit("duckai: daemon not running (start duckaid / duckaid-start)")
+    s.sendall((json.dumps(req) + "\n").encode())
+    buf = b""
+    while b"\n" not in buf:
+        c = s.recv(65536)
+        if not c:
+            break
+        buf += c
+    return json.loads(buf.decode().strip() or "{}")
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == "--new":
+        r = call({"cmd": "new"})
+    else:
+        prompt = " ".join(args).strip() or sys.stdin.read().strip()
+        if not prompt:
+            sys.exit("usage: duckai <prompt>")
+        r = call({"prompt": prompt})
+    if r.get("ok"):
+        print(r.get("answer", ""))
+    else:
+        sys.exit("duckai: " + r.get("error", "unknown error"))
+
+
+if __name__ == "__main__":
+    main()
