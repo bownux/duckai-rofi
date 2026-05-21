@@ -130,8 +130,8 @@ bind = $mainMod ALT, A, exec, ~/.local/bin/duckaid-restart
 - Re-sign-in when your subscription session expires (`Super+Shift+A`, sign in).
 - A background Chromium process is always running.
 - It automates a real web app: if DuckDuckGo reworks the consent gate or input
-  box, the selectors in `duckaid.py` may need a tweak — the recon scripts in
-  `dev/` exist for that.
+  box, the selectors in `duckaid.py` may need a tweak (open the browser via the
+  daemon and inspect the page to find the new ones).
 
 ## Privacy & terms
 
@@ -149,7 +149,6 @@ session you already have. Duck.ai is unofficial here; use it within
 | `bin/duckai-chat` | interactive chat TUI |
 | `bin/duckai-rofi` | rofi launcher → chat popup |
 | `bin/duckaid-start` / `duckaid-restart` | daemon lifecycle |
-| `dev/` | recon/probe scripts used to reverse-engineer the flow |
 
 ## License
 
