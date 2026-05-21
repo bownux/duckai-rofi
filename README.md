@@ -1,83 +1,156 @@
 # duckai-rofi
 
-Script your **paid Duck.ai** (DuckDuckGo AI Chat) from rofi / the terminal on
-Linux + Wayland (Hyprland), with answers themed to match your desktop.
+Use [Duck.ai](https://duck.ai) (DuckDuckGo AI Chat) — including your **paid**
+subscription models — from the terminal, a quick launcher prompt, or an
+interactive popup, on Linux. Answers render as Markdown and land on your
+clipboard.
 
-## Why this is weird (and why it's a browser, not an API)
+> **TL;DR:** A small daemon keeps one real, logged-in browser alive in the
+> background; you talk to it over a Unix socket. That's the only reliable way to
+> reach Duck.ai from a script — see [Why a browser?](#why-a-browser) below.
 
-Duck.ai has no public API, and it can't be hit with plain HTTP. Every chat
-request is gated behind:
+---
 
-1. **`x-vqd-hash-1`** — a base64-encoded JavaScript *program* DDG returns from
-   `/duckchat/v1/status`. It must run in a real DOM: it reads `navigator`,
-   checks `navigator.webdriver`, builds an iframe, inspects the page CSP, and
-   hashes the result. curl/Python can't produce it.
-2. **Your subscription session** — the paid models (Claude Opus/Sonnet, GPT-5.2)
-   need the auth your browser holds after the passphrase login.
+## Features
 
-So the only robust approach is to drive a **real, logged-in browser**:
+- **CLI** — `duckai "your question"` (pipes in, too).
+- **Interactive chat** — a TUI popup that keeps conversation context; follow up
+  in place.
+- **Launcher** — a rofi prompt that opens/refocuses the chat (great for a keybind).
+- **Paid models** — uses your real logged-in session, so Plus/Pro models work.
+- **Private** — your prompts go only to your own browser session; nothing else
+  is sent anywhere.
 
-- A persistent **headed** Chromium (Playwright) stays alive, logged into your
-  paid Duck.ai, parked on a hidden Hyprland special workspace.
-- A tiny daemon types your prompt into the page (the page computes the hash and
-  carries your session) and reads the reply by **tee-ing the page's own `fetch`
-  stream** — immune to DDG's obfuscated, ever-changing DOM class names.
-- Headless gets flagged with an image CAPTCHA; **headed does not**
-  (`--disable-blink-features=AutomationControlled` clears the `webdriver` flag).
+## Why a browser?
+
+Duck.ai has no public API and **cannot** be driven with plain HTTP:
+
+1. Every chat request is gated by `x-vqd-hash-1` — a base64-encoded JavaScript
+   *challenge* DuckDuckGo returns and expects executed in a real DOM (it reads
+   `navigator`, checks `navigator.webdriver`, builds an iframe, hashes the
+   result). curl/Python can't produce it.
+2. Paid models additionally require the session your browser holds after the
+   subscription sign-in.
+
+So `duckai-rofi` drives a **real browser** (Playwright Chromium, headed):
+
+- A persistent browser stays logged in and idle in the background.
+- A daemon types your prompt into the page — the page computes the hash and
+  carries your session — and reads the reply by **tee-ing the page's own `fetch`
+  stream** (robust against DuckDuckGo's obfuscated, frequently-changing DOM).
+- It runs **headed**, not headless: headless trips an anti-bot image CAPTCHA,
+  a real window does not (`--disable-blink-features=AutomationControlled` clears
+  the `webdriver` flag).
+
+## Requirements
+
+- Python 3.10+
+- A graphical session (the browser runs **headed**; Wayland or X11)
+- [Playwright](https://playwright.dev/python/) + its Chromium build
+- Optional but recommended: `wl-clipboard` (clipboard), `rofi` (launcher),
+  `kitty` (popup terminal), [`glow`](https://github.com/charmbracelet/glow)
+  (pretty Markdown)
+
+The **daemon + CLI** are window-manager agnostic. The launcher/popup integration
+shown here targets **Hyprland**, but adapts to anything.
 
 ## Install
 
 ```bash
-uv venv .venv && uv pip install --python .venv/bin/python playwright
+git clone https://github.com/bownux/duckai-rofi
+cd duckai-rofi
+
+python -m venv .venv                       # or: uv venv .venv
+.venv/bin/pip install -r requirements.txt  # or: uv pip install -r requirements.txt
 .venv/bin/playwright install chromium
-ln -sf "$PWD"/bin/* ~/.local/bin/      # duckai, duckai-rofi, duckaid-start
+
+# put the commands on your PATH
+ln -s "$PWD"/bin/* ~/.local/bin/
 ```
 
-## Log in (once)
+## First run & sign-in
 
-`duckaid-start` launches the daemon (it autostarts via Hyprland `exec-once`).
-The browser opens on **`special:duckai`** showing the *free* tier. To get your
-paid models:
+Start the daemon (it launches the headed browser):
 
-1. `Super+Shift+A` — reveal the daemon browser.
-2. Sign in (Settings → your DuckDuckGo subscription → passphrase). The session
-   persists in `~/.local/share/duckai/profile`, and the model you pick in the
-   dropdown is the one the daemon uses.
-3. `Super+Shift+A` — hide it again.
-
-## Use
-
-- **`Super+A`** — rofi prompt; the reply opens in a floating window
-  (`glow`-rendered if installed, else a pager) and is copied to the clipboard.
-- CLI: `duckai how do I tail a file` · `echo "explain" | duckai` · `duckai --new`
-
-## Hyprland snippet
-
+```bash
+duckaid-start
 ```
+
+It opens on the **free** tier. For your paid models, sign in **once** in that
+browser window (Settings → your DuckDuckGo subscription → passphrase) and pick a
+model. The session persists in `~/.local/share/duckai/profile`, so you only
+repeat it when the session expires.
+
+## Usage
+
+```bash
+duckai how do I list files by size in zsh   # one-shot
+echo "explain this error" | duckai          # from a pipe
+duckai --new                                 # reset the conversation
+
+duckai-chat                                  # interactive chat (type /new to reset)
+duckai-rofi                                  # rofi prompt -> chat popup (bind to a key)
+duckaid-restart                              # restart the daemon (recovers a dead page)
+```
+
+Inside `duckai-chat`: type a question and press Enter; follow-ups keep context;
+an empty line or `Ctrl-D` quits; `/new` starts over.
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ROFI_THEME` | rofi's own config | theme name passed to `rofi -theme` |
+| `XDG_RUNTIME_DIR` | `/tmp` fallback | where the control socket (`duckai.sock`) lives |
+
+The browser profile lives at `~/.local/share/duckai/profile` (git-ignored).
+
+## Hyprland integration (optional)
+
+```ini
+# autostart the daemon (parks the browser on a hidden special workspace)
 exec-once = ~/.local/bin/duckaid-start
 windowrule = match:class (duckai), workspace special:duckai silent
-windowrule = match:class (duckai-answer), float on
-windowrule = match:class (duckai-answer), size 55% 60%
+windowrule = match:class (ddg-answer), float on
+windowrule = match:class (ddg-answer), center on
+
+# Super+A: ask / focus the chat   ·   Super+Shift+A: show the browser (sign-in)
+# Super+Alt+A: restart the daemon
 bind = $mainMod, A, exec, ~/.local/bin/duckai-rofi
 bind = $mainMod SHIFT, A, exec, hyprctl dispatch togglespecialworkspace duckai
+bind = $mainMod ALT, A, exec, ~/.local/bin/duckaid-restart
 ```
 
-## Limitations / upkeep
+> The answer popup uses the window class `ddg-answer` (deliberately **not**
+> containing "duckai") because Hyprland's `match:class` does partial matching —
+> a `duckai` rule would otherwise catch the popup too.
 
-- **Re-auth** when your passphrase session expires (just sign in again via
-  `Super+Shift+A`).
+## Limitations & upkeep
+
+- Re-sign-in when your subscription session expires (`Super+Shift+A`, sign in).
 - A background Chromium process is always running.
-- It's automating a real web app: if DDG significantly changes the consent gate
-  or input box, the selectors in `duckaid.py` may need a tweak. The recon
-  helpers in `dev/` (`recon.py`, `probe_network.py`, …) are there for exactly
-  that.
-- Unofficial; respect DuckDuckGo's terms. This drives *your own* logged-in
-  session — it doesn't bypass auth or rate limits.
+- It automates a real web app: if DuckDuckGo reworks the consent gate or input
+  box, the selectors in `duckaid.py` may need a tweak — the recon scripts in
+  `dev/` exist for that.
 
-## Files
+## Privacy & terms
 
-- `duckaid.py` — the daemon (persistent browser + Unix socket).
-- `bin/duckai` — socket client (CLI).
-- `bin/duckai-rofi` — rofi front-end.
-- `bin/duckaid-start` — venv launcher (idempotent).
-- `dev/` — recon/probe scripts used to reverse-engineer the flow.
+This drives **your own** logged-in browser session. It doesn't bypass
+authentication, anti-bot measures, or rate limits — it just lets you reach the
+session you already have. Duck.ai is unofficial here; use it within
+[DuckDuckGo's terms](https://duckduckgo.com/duckduckgo-help-pages/duckai/).
+
+## Project layout
+
+| Path | Purpose |
+|---|---|
+| `duckaid.py` | the daemon (persistent browser + Unix socket) |
+| `bin/duckai` | CLI client |
+| `bin/duckai-chat` | interactive chat TUI |
+| `bin/duckai-rofi` | rofi launcher → chat popup |
+| `bin/duckaid-start` / `duckaid-restart` | daemon lifecycle |
+| `dev/` | recon/probe scripts used to reverse-engineer the flow |
+
+## License
+
+[MIT](LICENSE)

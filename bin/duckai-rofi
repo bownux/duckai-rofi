@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Super+A launcher. If a chat popup is already open, focus it (follow up there).
-# Otherwise prompt via rofi and open an interactive chat popup seeded with it.
+# Desktop launcher (e.g. bound to a key). If a chat popup is already open, focus
+# it so you follow up there; otherwise prompt via rofi and open an interactive
+# chat popup seeded with the question.
+#
+# Environment overrides:
+#   ROFI_THEME      rofi theme name passed as `-theme` (default: rofi's own config)
+#   DUCKAI_TERMINAL terminal command to host the chat (default: kitty)
 set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SOCK="${XDG_RUNTIME_DIR:-/tmp}/duckai.sock"
@@ -13,7 +18,11 @@ if hyprctl clients -j 2>/dev/null | grep -q '"ddg-answer"'; then
     exit 0
 fi
 
-prompt="$(: | rofi -dmenu -theme matugen -p "duck.ai" -lines 0 -mesg "Ask your paid Duck.ai")"
+# Prompt via rofi. Only pass -theme when ROFI_THEME is set, so the default works
+# out of the box without assuming a particular theme is installed.
+rofi_args=(-dmenu -p "duck.ai" -lines 0 -mesg "Ask Duck.ai")
+[ -n "${ROFI_THEME:-}" ] && rofi_args+=(-theme "$ROFI_THEME")
+prompt="$(: | rofi "${rofi_args[@]}")"
 [ -n "${prompt:-}" ] || exit 0
 
 # Hide the daemon overlay if visible so the popup lands on the workspace you see.
