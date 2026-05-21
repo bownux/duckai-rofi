@@ -20,7 +20,7 @@ printf '%s' "$answer" | wl-copy 2>/dev/null || true   # answer on the clipboard
 tmp="$(mktemp --suffix=.md /tmp/duckai-XXXXXX.md)"
 printf '# %s\n\n%s\n' "$prompt" "$answer" > "$tmp"
 if command -v glow >/dev/null; then
-    setsid kitty --class duckai-answer -e sh -c "glow -p '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+    setsid kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer -e sh -c "glow -p '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
 else
-    setsid kitty --class duckai-answer -e sh -c "${PAGER:-less} -R '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
+    setsid kitty -o remember_window_size=no -o initial_window_width=900 -o initial_window_height=620 --class ddg-answer -e sh -c "${PAGER:-less} -R '$tmp'; rm -f '$tmp'" >/dev/null 2>&1 &
 fi
