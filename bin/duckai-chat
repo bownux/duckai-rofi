@@ -15,7 +15,7 @@ ask() {
     printf '%s' "$a" | wl-copy 2>/dev/null || true
 }
 
-printf '\033[1;36m ▌Duck.ai\033[0m — follow-ups keep context · empty line or Ctrl-D to quit · `/new` to reset\n'
+printf '\033[1;36m ▌Duck.ai\033[0m — follow-ups keep context · empty line or Ctrl-D to quit · /new resets\n'
 [ "${1:-}" ] && ask "$*"
 # The \001..\002 wrap marks the color codes as non-printing so readline computes
 # the prompt width correctly and wraps long input instead of overwriting the line.
